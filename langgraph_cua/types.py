@@ -87,6 +87,8 @@ class CUAConfiguration(TypedDict):
         Literal["web", "ubuntu", "windows"]
     ]  # The environment to use. Default is "web".
     prompt: Optional[Union[str, SystemMessage]]  # The initial prompt to use for the conversation
+    max_retries: Optional[int]  # Maximum retries for OpenAI API calls on transient errors
+    base_url: Optional[str]  # Custom base URL for OpenAI or proxy endpoint
 
 
 def get_configuration_with_defaults(config: RunnableConfig) -> Dict[str, Any]:
@@ -111,6 +113,14 @@ def get_configuration_with_defaults(config: RunnableConfig) -> Dict[str, Any]:
     auth_state_id = configurable_fields.get("auth_state_id", None)
     environment = configurable_fields.get("environment", "web")
     prompt = configurable_fields.get("prompt", None)
+    max_retries = int(
+        configurable_fields.get("max_retries")
+        or os.environ.get("OPENAI_MAX_RETRIES", 3)
+    )
+    base_url = (
+        configurable_fields.get("base_url")
+        or os.environ.get("OPENAI_BASE_URL")
+    )
 
     return {
         "scrapybara_api_key": scrapybara_api_key,
@@ -119,4 +129,6 @@ def get_configuration_with_defaults(config: RunnableConfig) -> Dict[str, Any]:
         "auth_state_id": auth_state_id,
         "environment": environment,
         "prompt": prompt,
+        "max_retries": max_retries,
+        "base_url": base_url,
     }
