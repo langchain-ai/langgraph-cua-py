@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Dict, Optional, Union
 
 from langchain_core.messages import AIMessageChunk, SystemMessage
@@ -69,10 +70,15 @@ async def call_model(state: CUAState, config: RunnableConfig) -> Dict[str, Any]:
         ):
             previous_response_id = messages[-2].response_metadata["id"]
 
-    llm = ChatOpenAI(
-        model="computer-use-preview",
-        model_kwargs={"truncation": "auto", "previous_response_id": previous_response_id},
-    )
+    llm_kwargs: Dict[str, Any] = {
+        "model": "computer-use-preview",
+        "model_kwargs": {"truncation": "auto", "previous_response_id": previous_response_id},
+        "max_retries": configuration.get("max_retries", 3),
+    }
+    if configuration.get("base_url"):
+        llm_kwargs["base_url"] = configuration["base_url"]
+
+    llm = ChatOpenAI(**llm_kwargs)
 
     tool = {
         "type": "computer_use_preview",
@@ -84,19 +90,23 @@ async def call_model(state: CUAState, config: RunnableConfig) -> Dict[str, Any]:
 
     response: AIMessageChunk
 
-    # Check if the last message is a tool message
-    if last_message and getattr(last_message, "type", None) == "tool" and zdr_enabled is False:
-        if previous_response_id is None:
-            raise ValueError("Cannot process tool message without a previous_response_id")
+    try:
+        # Check if the last message is a tool message
+        if last_message and getattr(last_message, "type", None) == "tool" and zdr_enabled is False:
+            if previous_response_id is None:
+                raise ValueError("Cannot process tool message without a previous_response_id")
 
-        # Only pass the tool message to the model
-        response = await llm_with_tools.ainvoke([last_message])
-    else:
-        # Pass all messages to the model
-        if prompt is None:
-            response = await llm_with_tools.ainvoke(messages)
+            # Only pass the tool message to the model
+            response = await llm_with_tools.ainvoke([last_message])
         else:
-            response = await llm_with_tools.ainvoke([prompt, *messages])
+            # Pass all messages to the model
+            if prompt is None:
+                response = await llm_with_tools.ainvoke(messages)
+            else:
+                response = await llm_with_tools.ainvoke([prompt, *messages])
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Error invoking OpenAI computer use model: {e}")
+        raise
 
     return {
         "messages": response,
