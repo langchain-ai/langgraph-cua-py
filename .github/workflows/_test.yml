@@ -41,6 +41,4 @@ jobs:
 
       - name: Run unit tests
         shell: bash
-        run: |
-          
-        
+        run: make test TEST_FILE=tests/unit
